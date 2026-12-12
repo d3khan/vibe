@@ -1,0 +1,37 @@
+# Deploy per plan Section 10. fill secrets + hosts.
+name: Deploy
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ["v*"]
+
+jobs:
+  release-binaries:
+    runs-on: windows-latest # matrix over windows/ubuntu for MSI/AppImage; android on ubuntu with cargo-ndk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # cargo ndk -t arm64-v8a ... build --release -p vibe-android (plan Section 10)
+      # cargo install cargo-packager; package APK/MSI/AppImage/DMG (plan Section 3)
+      # sign (Android keystore from secrets, Windows signtool cert from secrets)
+      - uses: actions/upload-artifact@v4
+        with: { name: release-binaries, path: dist/ }
+      # softprops/action-gh-release@v2 on tags -> GitHub Releases
+
+  server-vps:
+    runs-on: ubuntu-latest
+    steps:
+      # deploy vibe-server to the Oracle Always Free ARM VPS over SSH:
+      #   secrets: ORACLE_SSH_KEY, ORACLE_VPS_HOST, ORACLE_VPS_USER
+      #   - cargo build --release --target aarch64-unknown-linux-gnu (cross from CI or on the VPS)
+      #   - rsync binary + systemd unit; systemctl restart vibe-server
+      #   - webrtc-turn on :3478 with TURN_SHARED_SECRET
+      - run: echo "web deploy placeholder — Cloudflare Pages token from FILL-IN.md (see TODO.md)"
+
+  web:
+    runs-on: ubuntu-latest
+    steps:
+      # trunk/cargo-leptos build --release vibe-web -> deploy to Cloudflare Pages
+      - run: echo "web deploy placeholder — Cloudflare Pages token from FILL-IN.md (see TODO.md)"

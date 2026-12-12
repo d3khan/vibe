@@ -1,0 +1,9 @@
+target/
+.env
+.env.local
+*.pem
+*.p8
+*.keystore
+.DS_Store
+/dist
+/pkg

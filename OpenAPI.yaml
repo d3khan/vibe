@@ -1,0 +1,86 @@
+# Vibe API — condensed from plan Section 5. Handlers live in vibe-server/src/api/*.
+# keep this in sync with handlers (plan Section 16); generate from code when stable.
+openapi: 3.1.0
+info:
+  title: Vibe API
+  version: 0.1.0
+servers:
+  - url: https://api.vibe.app/api/v1   # API_BASE_URL
+    description: production
+  - url: http://localhost:8080/api/v1
+    description: local
+components:
+  securitySchemes:
+    bearer: { type: http, scheme: bearer, bearerFormat: JWT }
+  schemas:
+    Error: { type: object, properties: { error: { type: string } } }
+paths:
+  /auth/register: { post: { summary: create account, responses: { "201": { description: AuthPayload } } } }
+  /auth/login: { post: { summary: login (username|email|phone + password), responses: { "200": { description: AuthPayload } } } }
+  /auth/refresh: { post: { responses: { "200": { description: AuthPayload } } } }
+  /auth/logout: { post: { security: [ { bearer: [] } ], responses: { "204": { description: revoked } } } }
+  /auth/forgot-password: { post: { responses: { "200": {} } } }        # SMTP flow
+  /auth/reset-password: { post: { responses: { "200": {} } } }
+  /auth/verify-email: { post: { responses: { "200": {} } } }
+  /auth/verify-phone: { post: { responses: { "200": {} } } }
+  /auth/2fa/enable: { post: { security: [ { bearer: [] } ], responses: { "200": { description: secret + otpauth_url + qr_code_svg } } } }
+  /auth/2fa/verify: { post: { security: [ { bearer: [] } ], responses: { "200": { description: backup_codes } } } }
+  /auth/2fa/disable: { post: { security: [ { bearer: [] } ], responses: { "200": {} } } }
+  /users/me: { get: { security: [ { bearer: [] } ], responses: { "200": { description: User } } }, patch: { security: [ { bearer: [] } ], responses: { "200": { description: User } } } }
+  /users/search: { get: { security: [ { bearer: [] } ], parameters: [ { name: q, in: query, required: true, schema: { type: string } }, { name: limit, in: query, schema: { type: integer } } ], responses: { "200": {} } } }
+  /users/{id}: { get: { security: [ { bearer: [] } ], responses: { "200": { description: PublicProfile } } } }
+  /users/{id}/block: { post: { security: [ { bearer: [] } ], responses: { "204": {} } }, delete: { security: [ { bearer: [] } ], responses: { "204": {} } } }
+  /users/{id}/report: { post: { security: [ { bearer: [] } ], responses: { "201": {} } } }
+  /chats: { get: { security: [ { bearer: [] } ], responses: { "200": { description: "[ChatSummary]" } } }, post: { security: [ { bearer: [] } ], responses: { "201": { description: Chat } } } }
+  /chats/{id}: { get: {}, patch: {}, delete: {} }                            
+  /chats/{id}/members: { post: {} }                                          
+  /chats/{id}/members/{uid}: { delete: {} }                                  
+  /chats/{id}/messages: { get: { parameters: [ { name: before, in: query, schema: { type: integer } }, { name: limit, in: query, schema: { type: integer } } ], responses: { "200": { description: "Page<Message>" } } }, post: { security: [ { bearer: [] } ], responses: { "201": { description: Message } } } }
+  /messages/{id}: { patch: {}, delete: {} }                                  
+  /messages/{id}/react: { post: {}, delete: {} }                             
+  /messages/{id}/read: { post: {} }                                          
+  /messages/{id}/forward: { post: {} }                                       
+  /feed: { get: { security: [ { bearer: [] } ], parameters: [ { name: algo, in: query, schema: { type: string, enum: [chrono, following, fyp] } }, { name: cursor, in: query, schema: { type: string } } ], responses: { "200": { description: "Page<Post>" } } } }
+  /posts: { post: { security: [ { bearer: [] } ], description: multipart { caption, media, visibility, location? }, responses: { "201": {} } } }  
+  /posts/{id}: { get: {}, delete: {} }
+  /posts/{id}/like: { post: {}, delete: {} }
+  /posts/{id}/comments: { post: {}, get: {} }
+  /posts/{id}/share: { post: {} }
+  /stories: { post: {} }                                                     
+  /stories/tray: { get: {} }
+  /stories/{id}: { get: {}, delete: {} }
+  /wallpapers/defaults: { get: { responses: { "200": { description: "[Wallpaper]" } } } }
+  /wallpapers/mine: { get: { security: [ { bearer: [] } ], responses: { "200": {} } } }
+  /wallpapers/upload: { post: { description: multipart video, responses: { "202": {} } } }   
+  /wallpapers/{id}/status: { get: {} }
+  /wallpapers/{id}/apply: { post: { security: [ { bearer: [] } ] } }
+  /premium/plans: { get: { responses: { "200": {} } } }
+  /premium/checkout: { post: {} }                                            
+  /premium/gift: { post: {} }
+  /premium/redeem: { post: {} }
+  /premium/status: { get: { security: [ { bearer: [] } ], responses: { "200": {} } } }
+  /settings: { get: { security: [ { bearer: [] } ], responses: { "200": { description: UserSettings } } }, patch: { security: [ { bearer: [] } ], responses: { "200": {} } } }
+  /settings/app-lock: { post: {} }
+  /settings/emergency-contacts: { post: {} }
+  /settings/recovery/initiate: { post: {} }                                  
+  /settings/recovery/verify: { post: {} }
+  /calls/turn-credentials: { get: { security: [ { bearer: [] } ], responses: { "200": { description: "TURN creds" } } } }
+  /live/start: { post: {} }                                                  
+  /live/end: { post: {} }
+  /live/{id}: { get: {} }
+  /media/presign: { post: { security: [ { bearer: [] } ], description: "{key, op: put|get} -> presigned R2 URL (15 min TTL)", responses: { "200": {} } } }
+  /media/verify: { post: {} }                                                
+  /search: { get: { security: [ { bearer: [] } ], parameters: [ { name: q, in: query, required: true, schema: { type: string } }, { name: type, in: query, schema: { type: string, enum: [messages, posts, users] } } ], responses: { "200": {} } } }
+  /webhooks/stripe: { post: { description: Stripe signature verified (plan Section 5) } }
+  /webhooks/fcm: { post: {} }
+  /ws:
+    get:
+      description: |
+        Unified WebSocket gateway (plan Section 6). Auth via ?token=<access JWT>.
+        Envelope: { "type": ..., "seq": n, "payload": {...} }
+        Client -> Server: ping, subscribe{topics}, typing_start/stop{chat_id},
+          call_offer/call_answer/call_ice/call_end, live_viewer_join{stream_id}
+        Server -> Client: pong, message_new/edit/delete/react, read_receipt, typing,
+          call_incoming/accepted/ice/ended, post_new, story_new, notification, presence, sync_complete
+      parameters: [ { name: token, in: query, required: true, schema: { type: string } } ]
+      responses: { "101": { description: WebSocket upgrade } }

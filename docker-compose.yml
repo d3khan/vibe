@@ -1,0 +1,56 @@
+# Local dev stack: Postgres (Neon stand-in) + MinIO (R2 stand-in) + coturn (TURN stand-in)
+# in production these are Neon, Cloudflare R2, and the pure-Rust webrtc-turn on the Oracle VPS.
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: vibe
+      POSTGRES_PASSWORD: vibe
+      POSTGRES_DB: vibe
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vibe"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: vibe
+      MINIO_ROOT_PASSWORD: vibevibevibe
+    ports:
+      - "9000:9000"
+      - "9001:9001"
+    volumes:
+      - miniodata:/data
+
+  minio-setup:
+    image: minio/mc:latest
+    depends_on:
+      minio:
+        condition: service_started
+    entrypoint: >
+      /bin/sh -c "mc alias set local http://minio:9000 vibe vibevibevibe &&
+      mc mb --ignore-existing local/vibe-media &&
+      mc anonymous set none local/vibe-media"
+
+  coturn:
+    image: coturn/coturn:latest
+    command: >
+      -n --log-file=stdout
+      --realm=vibe.app
+      --user=vibe:vibe
+      --lt-cred-mech
+      -p 3478
+    ports:
+      - "3478:3478/udp"
+      - "3478:3478/tcp"
+
+volumes:
+  pgdata:
+  miniodata:

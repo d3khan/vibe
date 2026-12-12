@@ -1,0 +1,137 @@
+// Vibe desktop UI — Slint DSL (NOT HTML/CSS, per plan constraint). Material 3 look.
+// swap base components for `slint-material` (plan Section 3) during Phase 0 theme work.
+
+import { Button, LineEdit, ListView, ScrollView, VerticalBox, HorizontalBox, TabWidget } from "std-widgets.slint";
+
+// ---------------------------------------------------------------------------
+// WallpaperLayer: video texture behind everything (plan Section 7).
+// bind `frame-texture` to the wgpu texture fed by vibe-core media decoder;
+// pauses when app hidden / low battery (battery safeguards, plan Section 9).
+component WallpaperLayer inherits Rectangle {
+    background: #0b0b10;
+    // Image { source: @image-url(...) } replaced by custom VideoTexture element
+    Text {
+        text: "live wallpaper layer (VideoTexture)";
+        color: #444;
+        font-size: 12px;
+    }
+}
+
+// ---------------------------------------------------------------------------
+// AppLockOverlay: PIN/biometric + emergency tray (plan Sections 1 & 7).
+component AppLockOverlay inherits Rectangle {
+    in property <bool> locked: true;
+    visible: locked;
+    background: #000000ee;
+    callback unlock();
+    VerticalBox {
+        alignment: center;
+        spacing: 16px;
+        Text { text: "Vibe is locked"; color: white; font-size: 24px; }
+        LineEdit { placeholder-text: "PIN"; input-type: password; }
+        Button { text: "Unlock"; clicked => { root.unlock(); } }
+        // Emergency tray: Customer Care + up to 2 user contacts (social recovery, plan Section 1)
+        HorizontalBox {
+            spacing: 8px;
+            Button { text: "Customer Care"; /* call_offer to CUSTOMER_CARE_USER_ID via WS */ }
+            Button { text: "Contact 1"; /* emergency_contact_1 */ }
+            Button { text: "Contact 2"; /* emergency_contact_2 */ }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// ChatList / ChatView (plan Section 7)
+component ChatList inherits VerticalBox {
+    in property <[string]> chats: [];
+    callback open-chat(int);
+    ListView {
+        for c[i] in root.chats: HorizontalBox {
+            padding: 8px;
+            Text { text: c; }
+            // unread badge, last message preview, swipe actions, avatar
+            TouchArea { clicked => { root.open-chat(i); } }
+        }
+    }
+}
+
+component ChatView inherits VerticalBox {
+    in property <string> title: "";
+    // MessageList — virtualized, bottom-anchored, MLS decrypt on scroll (vibe-core mls)
+    // Composer — text, media picker, hold-to-record voice note (cpal -> rusty_flac), stickers/GIF
+    // CallBar — voice/video/screen share buttons -> WS call_offer (str0m)
+    Text { text: "ChatView: " + root.title; }
+}
+
+// ---------------------------------------------------------------------------
+// FeedView: TikTok-style vertical pager (plan Section 7, Phase 2)
+component FeedView inherits VerticalBox {
+    // PostCard with VideoTexture player (reuse wallpaper tech), like/comment/share, caption
+    // FeedControls — pause/play, mute, speed, quality; pause when scrolled away
+    Text { text: "FeedView "; }
+}
+
+// ---------------------------------------------------------------------------
+// Stories
+component StoryTray inherits HorizontalBox {
+    // horizontal avatar rings from GET /stories/tray; viewed/unviewed ring color
+    Text { text: "StoryTray "; }
+}
+component StoryViewer inherits Rectangle {
+    // full-screen player, tap left/right edges to navigate, swipe down to dismiss
+    Text { text: "StoryViewer "; }
+}
+
+// ---------------------------------------------------------------------------
+// Live
+component LiveView inherits VerticalBox {
+    // HLS/SFU player + chat overlay (Phase 3)
+    Text { text: "LiveView "; }
+}
+
+// ---------------------------------------------------------------------------
+// Settings (plan Section 7)
+component SettingsView inherits ScrollView {
+    VerticalBox {
+        // AccountCenter — profile, security, 2FA (QR from /auth/2fa/enable), sessions list
+        // AppLock — toggle, PIN change, biometric, emergency contacts, recovery flow
+        // Notifications — granular per-chat + global
+        // Wallpaper — defaults + premium uploads picker, preview, battery warning sheet
+        // Themes — Material 3 color schemes, custom accent, font scale
+        // Premium — tiers, gift cards, Lottie msg anims, custom app icon
+        Text { text: "SettingsView"; }
+        Button { text: "Log out"; /* POST /auth/logout, clear tokens */ }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Main window
+export component MainWindow inherits Window {
+    in-out property <int> current-view: 0; // 0 chats, 1 feed, 2 stories, 3 live, 4 settings
+    in-out property <bool> locked: true;     // from local app-lock state + biometric
+    callback login(string, string);
+
+    title: "Vibe";
+    width: 420px;
+    height: 800px;
+
+    WallpaperLayer {}
+
+    VerticalBox {
+        HorizontalBox {
+            spacing: 4px;
+            Button { text: "Chats"; clicked => { root.current-view = 0; } }
+            Button { text: "Feed"; clicked => { root.current-view = 1; } }
+            Button { text: "Stories"; clicked => { root.current-view = 2; } }
+            Button { text: "Live"; clicked => { root.current-view = 3; } }
+            Button { text: "Settings"; clicked => { root.current-view = 4; } }
+        }
+        if root.current-view == 0: ChatList {}
+        if root.current-view == 1: FeedView {}
+        if root.current-view == 2: StoryTray {}
+        if root.current-view == 3: LiveView {}
+        if root.current-view == 4: SettingsView {}
+    }
+
+    AppLockOverlay { locked: root.locked; unlock => { root.locked = false; } }
+}

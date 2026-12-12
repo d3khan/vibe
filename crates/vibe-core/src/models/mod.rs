@@ -1,0 +1,209 @@
+//! Shared types mirroring the DB schema (plan Section 4) and API (Section 5).
+
+use chrono::{DateTime, Utc};
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct User {
+    pub id: Uuid,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub email_verified: bool,
+    pub phone_verified: bool,
+    pub created_at: DateTime<Utc>,
+    pub is_premium: bool,
+    pub premium_expires: Option<DateTime<Utc>>,
+    pub last_seen: Option<DateTime<Utc>>,
+    pub status_text: Option<String>,
+    pub app_lock_enabled: bool,
+    pub biometric_enabled: bool,
+    pub emergency_contact_1: Option<Uuid>,
+    pub emergency_contact_2: Option<Uuid>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PublicProfile {
+    pub id: Uuid,
+    pub username: String,
+    pub display_name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub status_text: Option<String>,
+    pub last_seen: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Session {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub device_name: Option<String>,
+    pub device_type: String,
+    pub created_at: DateTime<Utc>,
+    pub expires_at: Option<DateTime<Utc>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AuthResponse {
+    pub user: User,
+    pub session: Session,
+    pub access_token: String,
+    pub refresh_token: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Chat {
+    pub id: Uuid,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub is_group: bool,
+    pub creator_id: Uuid,
+    pub mls_epoch: i64,
+    pub settings: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatSummary {
+    pub chat: Chat,
+    pub last_message: Option<Message>,
+    pub unread_count: i64,
+    pub members: Vec<Uuid>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum ContentType {
+    Text,
+    Image,
+    Video,
+    Voice,
+    File,
+    Sticker,
+    Location,
+    Contact,
+    CallLog,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Message {
+    pub id: Uuid,
+    pub group_id: Uuid,
+    pub sender_id: Uuid,
+    pub content_type: ContentType,
+    pub content: Option<String>,
+    pub media_url: Option<String>,
+    pub media_thumb_url: Option<String>,
+    pub media_meta: Option<serde_json::Value>,
+    pub mls_epoch: i64,
+    pub mls_sender_idx: i64,
+    pub reply_to: Option<Uuid>,
+    pub forwarded_from: Option<Uuid>,
+    pub is_disappearing: bool,
+    pub expires_at: Option<DateTime<Utc>>,
+    pub view_once: bool,
+    pub edited_at: Option<DateTime<Utc>>,
+    pub deleted_at: Option<DateTime<Utc>>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Post {
+    pub id: Uuid,
+    pub author_id: Uuid,
+    pub caption: Option<String>,
+    pub media_url: String,
+    pub media_thumb_url: Option<String>,
+    pub media_meta: Option<serde_json::Value>,
+    pub watermark_applied: bool,
+    pub visibility: String,
+    pub allow_comments: bool,
+    pub allow_shares: bool,
+    pub location: Option<String>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PostDetail {
+    pub post: Post,
+    pub like_count: i64,
+    pub comment_count: i64,
+    pub liked_by_me: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PostComment {
+    pub id: Uuid,
+    pub post_id: Uuid,
+    pub author_id: Uuid,
+    pub content: String,
+    pub parent_id: Option<Uuid>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Story {
+    pub id: Uuid,
+    pub author_id: Uuid,
+    pub media_url: String,
+    pub media_thumb_url: Option<String>,
+    pub media_meta: Option<serde_json::Value>,
+    pub caption: Option<String>,
+    pub viewers: Vec<Uuid>,
+    pub expires_at: DateTime<Utc>,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum WallpaperCodec {
+    H264,
+    Hevc,
+    Av1,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Wallpaper {
+    pub id: Uuid,
+    pub user_id: Uuid,
+    pub name: Option<String>,
+    pub source_url: Option<String>,
+    pub normalized_url: String,
+    pub thumb_url: Option<String>,
+    pub codec: WallpaperCodec,
+    pub duration_sec: Option<f32>,
+    pub loop_count: i32,
+    pub is_default: bool,
+    pub is_premium: bool,
+    pub created_at: DateTime<Utc>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct UserSettings {
+    pub user_id: Uuid,
+    pub theme: String,
+    pub accent_color: Option<String>,
+    pub font_scale: f32,
+    pub animations_enabled: bool,
+    pub sounds_enabled: bool,
+    pub wallpaper_id: Option<Uuid>,
+    pub wallpaper_paused: bool,
+    pub feed_algorithm: String,
+    pub notification_prefs: serde_json::Value,
+    pub privacy_prefs: serde_json::Value,
+    pub custom_emoji: serde_json::Value,
+    pub blocked_users: Vec<Uuid>,
+    pub muted_users: Vec<Uuid>,
+    pub muted_keywords: Vec<String>,
+    pub data_saver: bool,
+    pub language: String,
+}
+
+/// Envelope for the unified WebSocket gateway (plan Section 6).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WsEnvelope<T = serde_json::Value> {
+    #[serde(rename = "type")]
+    pub event_type: String,
+    pub seq: u64,
+    pub payload: T,
+}

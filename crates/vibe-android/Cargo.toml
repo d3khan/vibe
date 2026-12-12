@@ -1,0 +1,19 @@
+[package]
+name = "vibe-android"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+description = "Android entry point: Slint via JNI + the one accepted Kotlin shim (~100 lines, FCM receive)"
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+vibe-core = { path = "../vibe-core" }
+vibe-platform = { path = "../vibe-platform" }
+serde_json.workspace = true
+
+# (target_os = "android"): jni, ndk-context, slint with android backend
+[target.'cfg(target_os = "android")'.dependencies]
+slint = { version = "1" }
+jni = "0.21"

@@ -1,0 +1,39 @@
+# CI per plan Section 10: check, test, clippy, fmt on every push; Neon branch per PR.
+# add NEON_API_KEY / NEON_ORG_ID as repo secrets for the PR-branch job.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  check-test-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: cargo fmt --check
+      # Phase 0 spikes as CI jobs: slint+rust_h264 wallpaper render, str0m 1:1 call,
+      # OpenMLS round-trip, mousiki opus encode, cargo-ndk APK on emulator, client-side normalize upload
+      - run: cargo audit
+        continue-on-error: true # make blocking; fix findings (plan Section 11)
+
+  integration-pr:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # neonctl/neon CLI login with NEON_API_KEY, then:
+      #   neon branches create --name pr-${{ github.event.number }} --project-id $NEON_PROJECT_ID
+      #   export DATABASE_URL / DATABASE_URL_UNPOOLED from the branch
+      # - run: cargo install sqlx-cli --no-default-features --features postgres,rustls
+      # - run: sqlx migrate run
+      # - run: cargo test -p vibe-server --test integration
+      # (Neon branch per PR is configured from FILL-IN.md values — see TODO.md section C)
+      - run: echo "PR integration job placeholder — wire Neon branch with NEON_API_KEY secret"

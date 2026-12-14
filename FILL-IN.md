@@ -11,7 +11,7 @@ Anything still containing `<...>` in the repo counts as unfilled.
 ```yaml
 app_name: Vibe
 app_package_id:                 # e.g. com.vibe.app (Android applicationId, APNs bundle id, default)
-github_repo_url:                # e.g. https://github.com/you/vibe
+github_repo_url: https://github.com/d3khan/vibe/
 customer_care_user_id:          # UUID of the Customer Care account (bot or staff role) used by the app-lock emergency call
 domains:
   api:                          # e.g. api.vibe.app
@@ -27,22 +27,24 @@ default_wallpapers:             # list of CC0 video file names you will drop int
 android_keystore_path:          # local path to .keystore (NEVER paste the keystore itself; I only reference the path)
 ```
 
-## 2. Neon (Lakebase Postgres) — run `neon auth`, `neon link --project-name vibe`, `neon env pull`, then paste:
+## 2. Neon (Lakebase Postgres) — DONE (values live in gitignored vibe-server/.env, do not paste secrets here)
 ```yaml
-neon_org_id:
-neon_project_id:
-neon_project_name: vibe
-neon_region:                    # e.g. aws-eu-central-1
-DATABASE_URL:                   # pooled  (…-pooler…)
-DATABASE_URL_UNPOOLED:          # direct
+neon_org_id: org-purple-block-98478395
+neon_project_id: ancient-rice-45910497
+neon_project_name: vibe-db
+neon_region: aws-eu-central-1
+DATABASE_URL: <in vibe-server/.env — pooled …-pooler…>
+DATABASE_URL_UNPOOLED: <in vibe-server/.env — direct>
 ```
 
-## 3. Cloudflare R2
+## 3. Object storage — Neon Object Storage (S3-compatible; replaces Cloudflare R2, no code change)
 ```yaml
-R2_ACCOUNT_ID:
-R2_ACCESS_KEY_ID:
-R2_SECRET_ACCESS_KEY:
-R2_BUCKET:
+R2_ENDPOINT (AWS_ENDPOINT_URL_S3): https://br-purple-snow-bgkkjwid.storage.c-9.eu-central-1.aws.neon.tech
+R2_REGION (AWS_REGION): eu-central-1
+R2_BUCKET: vibe-media           # provisioned on the production branch
+R2_ACCOUNT_ID:                  # unused with Neon
+R2_PUBLIC_BASE_URL:             # empty = presigned URLs only
+R2_ACCESS_KEY_ID / R2_SECRET_ACCESS_KEY: <in vibe-server/.env only — ROTATE these, they were pasted in chat>
 ```
 
 ## 4. JWT signing keys (RS256) — `openssl genrsa -out jwt_private.pem 4096; openssl rsa -in jwt_private.pem -pubout -out jwt_public.pem`

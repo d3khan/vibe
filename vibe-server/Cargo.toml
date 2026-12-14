@@ -46,3 +46,7 @@ lettre = { version = "0.11", default-features = false, features = ["smtp-transpo
 #   tantivy                                     (search indexer)
 #   google-fcm1                                 (FCM sender; or raw HTTP/2 to fcm.googleapis.com)
 #   openmls (via vibe-core feature `mls`)       (E2E encryption)
+
+# Dev-only tooling (examples/tests), never linked into the server binary:
+[dev-dependencies]
+aws-sdk-s3 = { version = "1", features = ["behavior-version-latest"] }

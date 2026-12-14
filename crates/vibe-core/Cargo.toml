@@ -12,6 +12,7 @@ reqwest.workspace = true
 uuid.workspace = true
 chrono.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
 argon2 = "0.5"
 password-hash = "0.5"
 rand_core = { version = "0.6", features = ["getrandom"] }
@@ -22,7 +23,18 @@ base64 = "0.22"
 # `cargo check` stays fast; turn on feature `mls` for the real thing.
 openmls = { version = "0.6", optional = true }
 openmls_rust_crypto = { version = "0.3", optional = true }
+openmls_basic_credential = { version = "0.3", optional = true }
+
+# WebSocket gateway client (feature `ws`) — used by vibe-desktop / vibe-android.
+tokio = { workspace = true, optional = true }
+tokio-tungstenite = { version = "0.26", optional = true }
+futures-util = { version = "0.3", optional = true }
+
+# Voice note capture (feature `audio`): cpal input -> WAV encode (pure Rust).
+cpal = { version = "0.15", optional = true }
 
 [features]
 default = []
-mls = ["openmls", "openmls_rust_crypto"]
+mls = ["dep:openmls", "dep:openmls_rust_crypto", "dep:openmls_basic_credential"]
+ws = ["dep:tokio", "dep:tokio-tungstenite", "dep:futures-util"]
+audio = ["dep:cpal"]

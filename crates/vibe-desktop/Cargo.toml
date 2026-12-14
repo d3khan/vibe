@@ -9,14 +9,17 @@ description = "Windows/Linux entry point: Slint UI + platform impls (plan Sectio
 slint-build = "1"
 
 [dependencies]
-vibe-core = { path = "../vibe-core" }
+vibe-core = { path = "../vibe-core", features = ["ws", "audio"] }
 vibe-platform = { path = "../vibe-platform" }
 slint = { version = "1", features = ["renderer-winit-software"] }
 tokio.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+uuid.workspace = true
 tracing = "0.1"
 tracing-subscriber = "0.3"
+reqwest.workspace = true
+rfd = "0.15"
 
 # per Phase 0 spikes add — wgpu + yuvutils-rs (VideoTexture), cpal/rodio (voice),
 # rust_h264/rust_h265/rav1d (decode), rusty_h264/rav1e (encode), containr (demux)

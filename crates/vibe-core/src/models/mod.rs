@@ -43,12 +43,20 @@ pub struct Session {
     pub expires_at: Option<DateTime<Utc>>,
 }
 
+/// Matches `AuthPayload` in vibe-server/src/auth/mod.rs.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AuthResponse {
-    pub user: User,
-    pub session: Session,
     pub access_token: String,
     pub refresh_token: String,
+    pub user_id: Uuid,
+    pub session_id: Uuid,
+}
+
+/// Paginated list envelope (`Page<T>` in vibe-server/src/utils/mod.rs).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Page<T> {
+    pub items: Vec<T>,
+    pub next_cursor: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -63,12 +71,36 @@ pub struct Chat {
     pub created_at: DateTime<Utc>,
 }
 
+/// Other member of a DM, as returned inside `ChatListItem.peer`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct ChatSummary {
-    pub chat: Chat,
-    pub last_message: Option<Message>,
-    pub unread_count: i64,
+pub struct ChatPeer {
+    pub id: Uuid,
+    pub username: String,
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub avatar_url: Option<String>,
+}
+
+/// One row of `GET /api/v1/chats` (enriched server-side: members, last message, unread, DM peer).
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ChatListItem {
+    pub id: Uuid,
+    pub name: Option<String>,
+    pub avatar_url: Option<String>,
+    pub is_group: bool,
+    pub creator_id: Uuid,
+    pub mls_epoch: i64,
+    pub settings: serde_json::Value,
+    pub created_at: DateTime<Utc>,
+    #[serde(default)]
     pub members: Vec<Uuid>,
+    #[serde(default)]
+    pub last_message: Option<Message>,
+    #[serde(default)]
+    pub unread_count: i64,
+    #[serde(default)]
+    pub peer: Option<ChatPeer>,
 }
 
 #[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -91,18 +123,29 @@ pub struct Message {
     pub group_id: Uuid,
     pub sender_id: Uuid,
     pub content_type: ContentType,
+    #[serde(default)]
     pub content: Option<String>,
+    #[serde(default)]
     pub media_url: Option<String>,
+    #[serde(default)]
     pub media_thumb_url: Option<String>,
+    #[serde(default)]
     pub media_meta: Option<serde_json::Value>,
     pub mls_epoch: i64,
     pub mls_sender_idx: i64,
+    #[serde(default)]
     pub reply_to: Option<Uuid>,
+    #[serde(default)]
     pub forwarded_from: Option<Uuid>,
+    #[serde(default)]
     pub is_disappearing: bool,
+    #[serde(default)]
     pub expires_at: Option<DateTime<Utc>>,
+    #[serde(default)]
     pub view_once: bool,
+    #[serde(default)]
     pub edited_at: Option<DateTime<Utc>>,
+    #[serde(default)]
     pub deleted_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
 }
@@ -182,8 +225,10 @@ pub struct Wallpaper {
 pub struct UserSettings {
     pub user_id: Uuid,
     pub theme: String,
+    #[serde(default)]
     pub accent_color: Option<String>,
-    pub font_scale: f32,
+    #[serde(default)]
+    pub font_scale: Option<f32>,
     pub animations_enabled: bool,
     pub sounds_enabled: bool,
     pub wallpaper_id: Option<Uuid>,

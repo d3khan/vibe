@@ -1,8 +1,14 @@
-//! Media pipeline interfaces (plan Section 9): decode, normalize, wallpaper player.
+//! Media pipeline interfaces (plan Section 9): decode, normalize, wallpaper player, voice notes.
 //!
-//! Real codec crates (rust_h264 / rust_h265 / rav1d / rusty_h264 / rav1e / containr) are heavy;
-//! they live behind cargo features so host `cargo check` stays fast.
-//! enable features `video-decode`, `video-encode`, `audio` per platform target.
+//! Submodules:
+//! - `wallpaper`: live wallpaper render path (frame ring -> RGBA texture-ready buffer). Spike 1.
+//! - `upload`: client-side video probe/normalize + presigned upload to Neon Object Storage. Spike 3.
+//! - `audio` (feature `audio`): cpal capture + WAV encode for voice notes.
+
+#[cfg(feature = "audio")]
+pub mod audio;
+pub mod upload;
+pub mod wallpaper;
 
 #[derive(Debug, thiserror::Error)]
 pub enum MediaError {
@@ -26,13 +32,6 @@ pub struct Frame {
     pub yuv: Vec<u8>,
 }
 
-/// Client-side normalization at upload (plan Section 9): downscale to 720p30, watermark, encode H.264.
-pub fn normalize_for_upload(_input: &[u8]) -> Result<Vec<u8>, MediaError> {
-    // demux (containr) -> decode (rust_h264/rust_h265/rav1d) -> downscale ->
-    // burn watermark -> encode (rusty_h264 / rav1e) -> mux mp4
-    Err(MediaError::FeatureDisabled)
-}
-
 /// Live wallpaper player: feeds decoded frames as a texture behind the UI.
 pub trait WallpaperPlayer {
     fn load(&mut self, normalized_mp4: &[u8]) -> Result<(), MediaError>;
@@ -42,8 +41,7 @@ pub trait WallpaperPlayer {
     fn set_auto_pause_on_hidden(&mut self, enabled: bool);
 }
 
-/// Voice note: cpal capture -> rusty_flac encode (plan Section 3).
-pub fn encode_voice_note(_pcm: &[u8]) -> Result<Vec<u8>, MediaError> {
-    // cpal input stream -> rusty_flac encode -> FLAC bytes (feature `audio`)
-    Err(MediaError::FeatureDisabled)
-}
+pub use upload::{
+    apply_watermark, normalize_for_upload, plan_normalize, probe_mp4, upload_video, VideoInfo,
+};
+pub use wallpaper::{yuv420_to_rgba, FrameRing, RgbaFrame, WallpaperRenderer};

@@ -7,3 +7,6 @@ pub mod media;
 pub mod mls;
 pub mod models;
 pub mod sync;
+pub mod theme;
+#[cfg(feature = "ws")]
+pub mod ws;

@@ -77,6 +77,13 @@ async fn patch_settings(
     user: AuthUser,
     Json(body): Json<PatchSettings>,
 ) -> Result<Json<SettingsRow>, AppError> {
+    if let Some(t) = &body.theme {
+        if !["light", "dark", "system"].contains(&t.as_str()) {
+            return Err(AppError::BadRequest(
+                "theme must be one of: light, dark, system".into(),
+            ));
+        }
+    }
     sqlx::query(
         "UPDATE user_settings SET
            theme = COALESCE($2, theme), accent_color = COALESCE($3, accent_color),

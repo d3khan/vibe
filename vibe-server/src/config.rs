@@ -10,6 +10,18 @@ fn env_or(key: &str, default: &str) -> String {
     std::env::var(key).unwrap_or_else(|_| default.to_string())
 }
 
+/// First non-empty of the given keys (lets Neon's AWS_* vars fill the R2_* fields unchanged).
+fn env_any(keys: &[&str]) -> anyhow::Result<String> {
+    for k in keys {
+        if let Ok(v) = std::env::var(k) {
+            if !v.is_empty() {
+                return Ok(v);
+            }
+        }
+    }
+    anyhow::bail!("missing env var (tried: {})", keys.join(", "))
+}
+
 #[derive(Debug, Clone)]
 pub struct Config {
     pub database_url: String,
@@ -23,6 +35,8 @@ pub struct Config {
     pub jwt_access_ttl_secs: u64,
     pub jwt_refresh_ttl_days: u64,
     pub r2_account_id: String,
+    pub r2_endpoint: String,
+    pub r2_region: String,
     pub r2_access_key_id: String,
     pub r2_secret_access_key: String,
     pub r2_bucket: String,
@@ -80,10 +94,27 @@ impl Config {
             jwt_public_key_path: PathBuf::from(env_or("JWT_PUBLIC_KEY_PATH", "jwt_public.pem")),
             jwt_access_ttl_secs: env_or("JWT_ACCESS_TTL_SECS", "900").parse()?,
             jwt_refresh_ttl_days: env_or("JWT_REFRESH_TTL_DAYS", "30").parse()?,
-            r2_account_id: env("R2_ACCOUNT_ID")?,
-            r2_access_key_id: env("R2_ACCESS_KEY_ID")?,
-            r2_secret_access_key: env("R2_SECRET_ACCESS_KEY")?,
-            r2_bucket: env("R2_BUCKET")?,
+            r2_account_id: env_or("R2_ACCOUNT_ID", ""),
+            r2_endpoint: {
+                let e = env_or("R2_ENDPOINT", "");
+                if e.is_empty() {
+                    env_or("AWS_ENDPOINT_URL_S3", "")
+                } else {
+                    e
+                }
+            },
+            r2_region: {
+                let r = env_or("R2_REGION", "");
+                if r.is_empty() {
+                    env_or("AWS_REGION", "auto")
+                } else {
+                    r
+                }
+            },
+            r2_access_key_id: env_any(&["R2_ACCESS_KEY_ID", "AWS_ACCESS_KEY_ID"])?,
+            r2_secret_access_key: env_any(&["R2_SECRET_ACCESS_KEY", "AWS_SECRET_ACCESS_KEY"])?,
+            r2_bucket: env_any(&["R2_BUCKET", "AWS_S3_BUCKET"])
+                .unwrap_or_else(|_| "vibe-media".into()),
             r2_public_base_url: env_or("R2_PUBLIC_BASE_URL", ""),
             r2_presign_ttl_secs: env_or("R2_PRESIGN_TTL_SECS", "900").parse()?,
             fcm_service_account_json_path: PathBuf::from(env_or(

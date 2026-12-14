@@ -34,13 +34,31 @@ async fn list_chats(
     State(state): State<AppState>,
     user: AuthUser,
 ) -> Result<Json<Vec<serde_json::Value>>, AppError> {
+    // Enriched chat list for the GUI: members, last message, unread count, and
+    // the DM peer's profile (used as the row title for 1:1 chats).
     let rows = sqlx::query(
-        "SELECT g.id, g.name, g.avatar_url, g.is_group, g.mls_epoch, g.settings, g.created_at,
-                (SELECT count(*) FROM messages m WHERE m.group_id = g.id AND m.deleted_at IS NULL) AS message_count
-         FROM mls_groups g
-         JOIN group_members gm ON gm.group_id = g.id
-         WHERE gm.user_id = $1
-         ORDER BY g.updated_at DESC",
+        "SELECT g.id, g.name, g.avatar_url, g.is_group, g.creator_id, g.mls_epoch, g.settings, g.created_at,
+                (SELECT coalesce(jsonb_agg(gm2.user_id ORDER BY gm2.joined_at), '[]'::jsonb)
+                   FROM group_members gm2 WHERE gm2.group_id = g.id) AS members,
+                (SELECT to_jsonb(m) FROM messages m
+                   WHERE m.group_id = g.id AND m.deleted_at IS NULL
+                   ORDER BY m.mls_epoch DESC LIMIT 1) AS last_message,
+                (SELECT count(*) FROM messages m
+                   WHERE m.group_id = g.id AND m.deleted_at IS NULL
+                     AND m.sender_id <> $1
+                     AND m.mls_epoch > COALESCE(
+                           (SELECT max(m2.mls_epoch) FROM messages m2
+                              JOIN read_receipts rr ON rr.message_id = m2.id
+                             WHERE m2.group_id = g.id AND rr.user_id = $1), 0)) AS unread_count,
+                (SELECT jsonb_build_object('id', u.id, 'username', u.username,
+                                           'display_name', u.display_name, 'avatar_url', u.avatar_url)
+                   FROM group_members gm3 JOIN users u ON u.id = gm3.user_id
+                  WHERE gm3.group_id = g.id AND gm3.user_id <> $1
+                  ORDER BY gm3.joined_at LIMIT 1) AS peer
+          FROM mls_groups g
+          JOIN group_members gm ON gm.group_id = g.id
+          WHERE gm.user_id = $1
+          ORDER BY g.updated_at DESC",
     )
     .bind(user.user_id)
     .fetch_all(&state.pool)
@@ -52,10 +70,14 @@ async fn list_chats(
             "name": r.get::<Option<String>, _>("name"),
             "avatar_url": r.get::<Option<String>, _>("avatar_url"),
             "is_group": r.get::<bool, _>("is_group"),
+            "creator_id": r.get::<Uuid, _>("creator_id"),
             "mls_epoch": r.get::<i64, _>("mls_epoch"),
             "settings": r.get::<serde_json::Value, _>("settings"),
             "created_at": r.get::<chrono::DateTime<chrono::Utc>, _>("created_at"),
-            "message_count": r.get::<i64, _>("message_count"),
+            "members": r.get::<serde_json::Value, _>("members"),
+            "last_message": r.get::<Option<serde_json::Value>, _>("last_message"),
+            "unread_count": r.get::<i64, _>("unread_count"),
+            "peer": r.get::<Option<serde_json::Value>, _>("peer"),
         }));
     }
     Ok(Json(out))
@@ -71,6 +93,31 @@ async fn create_chat(
         return Err(AppError::BadRequest(
             "dm requires exactly 1 other member".into(),
         ));
+    }
+    // DM idempotency: reuse the existing 1:1 chat between these two users.
+    if !is_group {
+        let other = body.members[0];
+        if let Some(existing) = sqlx::query_scalar::<_, Uuid>(
+            "SELECT g.id FROM mls_groups g
+              WHERE g.is_group = false
+                AND (SELECT count(*) FROM group_members gm WHERE gm.group_id = g.id) = 2
+                AND EXISTS (SELECT 1 FROM group_members a WHERE a.group_id = g.id AND a.user_id = $1)
+                AND EXISTS (SELECT 1 FROM group_members b WHERE b.group_id = g.id AND b.user_id = $2)
+              LIMIT 1",
+        )
+        .bind(user.user_id)
+        .bind(other)
+        .fetch_optional(&state.pool)
+        .await?
+        {
+            let row = sqlx::query_as::<_, ChatRow>(
+                "SELECT id, name, avatar_url, is_group, creator_id, mls_epoch, settings, created_at FROM mls_groups WHERE id = $1",
+            )
+            .bind(existing)
+            .fetch_one(&state.pool)
+            .await?;
+            return Ok((axum::http::StatusCode::OK, Json(row)));
+        }
     }
     // create real OpenMLS group via crate::mls (feature `mls`); until then store a random
     // group id with epoch 0 so the rest of the pipeline works end-to-end.

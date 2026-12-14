@@ -38,19 +38,24 @@ pub async fn build_state(config: &Config) -> anyhow::Result<AppState> {
         )
     };
 
-    let r2 = Arc::new(
-        AmazonS3Builder::new()
-            .with_bucket_name(&config.r2_bucket)
-            .with_region("auto")
-            .with_endpoint(format!(
-                "https://{}.r2.cloudflarestorage.com",
-                config.r2_account_id
-            ))
-            .with_access_key_id(&config.r2_access_key_id)
-            .with_secret_access_key(&config.r2_secret_access_key)
-            .with_allow_http(false)
-            .build()?,
-    );
+    let mut s3 = AmazonS3Builder::new()
+        .with_bucket_name(&config.r2_bucket)
+        .with_region(&config.r2_region)
+        .with_access_key_id(&config.r2_access_key_id)
+        .with_secret_access_key(&config.r2_secret_access_key)
+        .with_allow_http(false);
+    if !config.r2_endpoint.is_empty() {
+        // Neon Object Storage / any S3-compatible store: custom endpoint, path-style requests
+        s3 = s3
+            .with_endpoint(&config.r2_endpoint)
+            .with_virtual_hosted_style_request(false);
+    } else {
+        s3 = s3.with_endpoint(format!(
+            "https://{}.r2.cloudflarestorage.com",
+            config.r2_account_id
+        ));
+    }
+    let r2 = Arc::new(s3.build()?);
 
     let jwt = JwtKeys::load(config)?;
     let mailer = Mailer::new(config);

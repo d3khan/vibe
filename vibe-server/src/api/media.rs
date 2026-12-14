@@ -23,7 +23,18 @@ async fn presign(
     _user: AuthUser,
     Json(body): Json<PresignBody>,
 ) -> Result<Json<serde_json::Value>, AppError> {
-    let path = Path::from(body.key.trim_start_matches('/'));
+    let key = body.key.trim_start_matches('/');
+    if key.is_empty()
+        || key.len() > 512
+        || key.contains("..")
+        || key.contains('\\')
+        || key.starts_with('/')
+    {
+        return Err(AppError::BadRequest(
+            "invalid key: must be a relative path without '..'".into(),
+        ));
+    }
+    let path = Path::from(key);
     let ttl = std::time::Duration::from_secs(state.config.r2_presign_ttl_secs);
     let signed = match body.op.as_str() {
         "put" => state

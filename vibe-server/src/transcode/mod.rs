@@ -44,7 +44,7 @@ pub async fn run_transcode_worker(state: AppState) {
                             .await;
                         crate::ws::Hub::send_to_user(
                             &state.hub,
-                            id.into(),
+                            id,
                             "wallpaper_ready",
                             serde_json::json!({ "id": id }),
                         );

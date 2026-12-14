@@ -169,7 +169,7 @@ pub fn totp_generate(secret: &[u8], timestamp_secs: u64) -> String {
 pub fn totp_verify(secret: &[u8], code: &str, timestamp_secs: u64, skew: u64) -> bool {
     for i in 0..=skew {
         let t = timestamp_secs / 30;
-        let candidate = if t >= i { t - i } else { 0 };
+        let candidate = t.saturating_sub(i);
         if totp_generate(secret, candidate * 30) == code {
             return true;
         }

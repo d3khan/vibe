@@ -11,21 +11,18 @@ mod imp {
     /// Called from Kotlin after Slint view is ready. run the Slint event loop on Android.
     #[no_mangle]
     pub extern "system" fn Java_com_vibe_app_MainActivity_runVibe(_env: JNIEnv, _class: JClass) {
-        // slint::android::init() + run MainWindow
+        // Slint Android init + MainWindow event loop runs on the UI thread
     }
 
     /// Called from Kotlin when FCM delivers a token. forward to vibe-core api client
     /// (POST /users/me/fcm-token equivalent) and to the WS layer.
     #[no_mangle]
     pub extern "system" fn Java_com_vibe_app_MainActivity_onFcmToken(
-        env: JNIEnv,
+        _env: JNIEnv,
         _class: JClass,
-        token: jstring,
+        _token: jstring,
     ) {
-        if let Ok(t) = env.get_string(&token) {
-            let _ = t.to_string();
-            // send to server, register push
-        }
+        // send FCM token to server, register push
     }
 }
 

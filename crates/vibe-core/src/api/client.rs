@@ -81,6 +81,26 @@ impl ApiClient {
         .await
     }
 
+    pub async fn logout(&self) -> Result<(), ApiError> {
+        self.send(
+            self.authed(
+                self.http
+                    .post(format!("{}/api/v1/auth/logout", self.base_url)),
+            ),
+        )
+        .await
+    }
+
+    /// `ws://`/`wss://` URL of the unified WS gateway with the access token in the query.
+    pub fn ws_url(&self, access_token: &str) -> String {
+        let base = self
+            .base_url
+            .trim_end_matches('/')
+            .replace("https://", "wss://")
+            .replace("http://", "ws://");
+        format!("{}/api/v1/ws?token={}", base, access_token)
+    }
+
     // ---- Users ----
     pub async fn me(&self) -> Result<User, ApiError> {
         self.send(self.authed(self.http.get(format!("{}/api/v1/users/me", self.base_url))))
@@ -96,7 +116,7 @@ impl ApiClient {
     }
 
     // ---- Chats ----
-    pub async fn list_chats(&self) -> Result<Vec<ChatSummary>, ApiError> {
+    pub async fn list_chats(&self) -> Result<Vec<ChatListItem>, ApiError> {
         self.send(self.authed(self.http.get(format!("{}/api/v1/chats", self.base_url))))
             .await
     }
@@ -112,12 +132,13 @@ impl ApiClient {
         .await
     }
 
+    /// `before` is an mls_epoch cursor (i64), matching the server's `MessagesQuery`.
     pub async fn list_messages(
         &self,
         chat_id: Uuid,
-        before: Option<Uuid>,
+        before: Option<i64>,
         limit: u32,
-    ) -> Result<Vec<Message>, ApiError> {
+    ) -> Result<Page<Message>, ApiError> {
         let mut url = format!(
             "{}/api/v1/chats/{}/messages?limit={}",
             self.base_url, chat_id, limit
@@ -218,4 +239,78 @@ impl ApiClient {
         )
         .await
     }
+
+    // ---- Media (Neon Object Storage via presigned URLs) ----
+    pub async fn presign(
+        &self,
+        key: &str,
+        op: &str,
+        content_type: Option<&str>,
+    ) -> Result<PresignResponse, ApiError> {
+        self.send(
+            self.authed(
+                self.http
+                    .post(format!("{}/api/v1/media/presign", self.base_url))
+                    .json(&serde_json::json!({
+                        "key": key,
+                        "op": op,
+                        "content_type": content_type,
+                    })),
+            ),
+        )
+        .await
+    }
+
+    /// PUT raw bytes to a presigned S3 URL (Neon Object Storage). No auth header needed.
+    pub async fn put_presigned(
+        &self,
+        url: &str,
+        bytes: Vec<u8>,
+        content_type: &str,
+    ) -> Result<(), ApiError> {
+        let resp = self
+            .http
+            .put(url)
+            .header(reqwest::header::CONTENT_TYPE, content_type)
+            .body(bytes)
+            .send()
+            .await?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(ApiError::Http(status, body));
+        }
+        Ok(())
+    }
+
+    /// Download a presigned GET URL to `dest` and return the path (for Slint `Image`).
+    pub async fn download_presigned(
+        &self,
+        url: &str,
+        dest: &std::path::Path,
+    ) -> Result<(), ApiError> {
+        let resp = self.http.get(url).send().await?;
+        let status = resp.status();
+        if !status.is_success() {
+            let body = resp.text().await.unwrap_or_default();
+            return Err(ApiError::Http(status, body));
+        }
+        let bytes = resp.bytes().await?;
+        if let Some(parent) = dest.parent() {
+            std::fs::create_dir_all(parent).map_err(|e| {
+                ApiError::Http(reqwest::StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+            })?;
+        }
+        std::fs::write(dest, &bytes).map_err(|e| {
+            ApiError::Http(reqwest::StatusCode::INTERNAL_SERVER_ERROR, e.to_string())
+        })?;
+        Ok(())
+    }
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct PresignResponse {
+    pub url: String,
+    pub key: String,
+    pub ttl_secs: u64,
 }

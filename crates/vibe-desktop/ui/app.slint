@@ -1,137 +1,623 @@
-// Vibe desktop UI — Slint DSL (NOT HTML/CSS, per plan constraint). Material 3 look.
-// swap base components for `slint-material` (plan Section 3) during Phase 0 theme work.
+// Vibe desktop UI — Slint DSL (plan Section 7). Horizontal split-pane:
+// fixed sidebar (nav) + content area, resizable window, royal-blue theme
+// with light/dark/system toggle (palette lives on MainWindow, passed down).
 
-import { Button, LineEdit, ListView, ScrollView, VerticalBox, HorizontalBox, TabWidget } from "std-widgets.slint";
+import { Button, LineEdit, ListView, ScrollView, VerticalBox, HorizontalBox } from "std-widgets.slint";
+
+export struct ChatItem {
+    id: string,
+    title: string,
+    initial: string,
+    last: string,
+    unread: int,
+}
+
+export struct MessageItem {
+    id: string,
+    mine: bool,
+    kind: string,       // "text" | "image" | "voice"
+    text: string,
+    image-path: string, // local cache path when kind == "image" (unused until image decoding lands)
+    time: string,
+}
 
 // ---------------------------------------------------------------------------
-// WallpaperLayer: video texture behind everything (plan Section 7).
-// bind `frame-texture` to the wgpu texture fed by vibe-core media decoder;
-// pauses when app hidden / low battery (battery safeguards, plan Section 9).
-component WallpaperLayer inherits Rectangle {
-    background: #0b0b10;
-    // Image { source: @image-url(...) } replaced by custom VideoTexture element
-    Text {
-        text: "live wallpaper layer (VideoTexture)";
-        color: #444;
-        font-size: 12px;
+component NavButton inherits Rectangle {
+    in property <string> label;
+    in property <bool> active;
+    in property <color> fg;
+    in property <color> primary;
+    in property <color> on-primary;
+    callback clicked();
+    height: 40px;
+    border-radius: 8px;
+    background: active ? root.primary : transparent;
+    HorizontalBox {
+        padding-left: 14px;
+        spacing: 10px;
+        Text {
+            text: root.label;
+            color: active ? root.on-primary : root.fg;
+            font-size: 14px;
+            vertical-alignment: center;
+        }
+    }
+    TouchArea { clicked => { root.clicked(); } }
+}
+
+component Sidebar inherits Rectangle {
+    in property <int> current-view;
+    in property <string> username;
+    in property <color> bg;
+    in property <color> fg;
+    in property <color> primary;
+    in property <color> on-primary;
+    callback nav(int);
+    width: 230px;
+    background: root.bg;
+    VerticalBox {
+        padding: 12px;
+        spacing: 6px;
+        Text {
+            text: "Vibe";
+            color: root.primary;
+            font-size: 24px;
+            font-weight: 800;
+            height: 42px;
+            vertical-alignment: center;
+        }
+        NavButton {
+            label: "Chats";
+            active: root.current-view == 0;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            clicked => { root.nav(0); }
+        }
+        NavButton {
+            label: "Feed";
+            active: root.current-view == 1;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            clicked => { root.nav(1); }
+        }
+        NavButton {
+            label: "Stories";
+            active: root.current-view == 2;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            clicked => { root.nav(2); }
+        }
+        NavButton {
+            label: "Live";
+            active: root.current-view == 3;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            clicked => { root.nav(3); }
+        }
+        Rectangle { vertical-stretch: 1; }
+        NavButton {
+            label: "Settings";
+            active: root.current-view == 4;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            clicked => { root.nav(4); }
+        }
+        Text {
+            text: "@" + root.username;
+            color: root.fg;
+            opacity: 0.65;
+            font-size: 12px;
+        }
     }
 }
 
 // ---------------------------------------------------------------------------
-// AppLockOverlay: PIN/biometric + emergency tray (plan Sections 1 & 7).
-component AppLockOverlay inherits Rectangle {
-    in property <bool> locked: true;
-    visible: locked;
-    background: #000000ee;
-    callback unlock();
+component ChatListPanel inherits VerticalBox {
+    in property <[ChatItem]> chats;
+    in-out property <string> new-chat-q;
+    in property <color> bg;
+    in property <color> fg;
+    in property <color> surface-2;
+    in property <color> primary;
+    in property <color> on-primary;
+    callback open-chat(string);
+    callback new-chat(string);
+    padding: 0px;
+    spacing: 0px;
+    Rectangle {
+        height: 44px;
+        HorizontalBox {
+            padding: 10px;
+            spacing: 8px;
+            Text {
+                text: "Chats";
+                color: root.fg;
+                font-size: 18px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+            }
+            LineEdit {
+                width: 150px;
+                placeholder-text: "username";
+                text <=> root.new-chat-q;
+            }
+            Button {
+                text: "New";
+                enabled: root.new-chat-q != "";
+                clicked => { root.new-chat(root.new-chat-q); }
+            }
+        }
+    }
+    ListView {
+        vertical-stretch: 1;
+        for c[i] in root.chats: Rectangle {
+            height: 64px;
+            background: root.bg;
+            HorizontalBox {
+                padding: 10px;
+                spacing: 12px;
+                Rectangle {
+                    width: 44px;
+                    height: 44px;
+                    border-radius: 22px;
+                    background: root.primary;
+                    Text {
+                        text: c.initial;
+                        color: root.on-primary;
+                        font-size: 18px;
+                        font-weight: 700;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                VerticalBox {
+                    vertical-stretch: 1;
+                    spacing: 2px;
+                    Text {
+                        text: c.title;
+                        color: root.fg;
+                        font-size: 14px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        text: c.last;
+                        color: root.fg;
+                        opacity: 0.65;
+                        font-size: 12px;
+                        overflow: elide;
+                    }
+                }
+                if c.unread > 0: Rectangle {
+                    width: 22px;
+                    height: 22px;
+                    border-radius: 11px;
+                    background: root.primary;
+                    Text {
+                        text: c.unread;
+                        color: root.on-primary;
+                        font-size: 11px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+            TouchArea { clicked => { root.open-chat(c.id); } }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+component ChatPanel inherits VerticalBox {
+    in property <string> title;
+    in property <[MessageItem]> messages;
+    in-out property <string> draft;
+    in property <bool> recording;
+    in property <color> bg;
+    in property <color> surface;
+    in property <color> surface-2;
+    in property <color> fg;
+    in property <color> primary;
+    in property <color> on-primary;
+    callback send(string);
+    callback attach();
+    callback voice();
+    callback back();
+    padding: 0px;
+    spacing: 0px;
+    Rectangle {
+        height: 44px;
+        HorizontalBox {
+            padding: 10px;
+            spacing: 8px;
+            Button { text: "Back"; clicked => { root.back(); } }
+            Text {
+                text: root.title;
+                color: root.fg;
+                font-size: 15px;
+                font-weight: 700;
+                vertical-alignment: center;
+                horizontal-stretch: 1;
+                overflow: elide;
+            }
+        }
+    }
+    ScrollView {
+        vertical-stretch: 1;
+        VerticalBox {
+            padding: 10px;
+            spacing: 6px;
+            alignment: start;
+            for m in root.messages: HorizontalBox {
+                padding: 0px;
+                alignment: m.mine ? end : start;
+                    Rectangle {
+                        max-width: 420px;
+                        border-radius: 12px;
+                        background: m.mine ? root.primary : root.surface-2;
+                        VerticalBox {
+                            padding: 8px;
+                            spacing: 4px;
+                        if m.kind == "image": Text {
+                            text: "[image]";
+                            color: m.mine ? root.on-primary : root.fg;
+                            font-size: 13px;
+                        }
+                        if m.kind == "voice": Text {
+                            text: "[voice note]";
+                            color: m.mine ? root.on-primary : root.fg;
+                            font-size: 13px;
+                        }
+                        if m.text != "": Text {
+                            text: m.text;
+                            color: m.mine ? root.on-primary : root.fg;
+                            font-size: 14px;
+                            wrap: word-wrap;
+                        }
+                        Text {
+                            text: m.time;
+                            font-size: 10px;
+                            color: m.mine ? root.on-primary : root.fg;
+                            opacity: 0.7;
+                            horizontal-alignment: right;
+                        }
+                    }
+                }
+            }
+        }
+    }
+    Rectangle {
+        height: 44px;
+        HorizontalBox {
+            padding: 8px;
+            spacing: 8px;
+            LineEdit {
+                horizontal-stretch: 1;
+                placeholder-text: "Message...";
+                text <=> root.draft;
+                accepted => { root.send(root.draft); }
+            }
+            Button {
+                text: "Send";
+                enabled: root.draft != "";
+                clicked => { root.send(root.draft); }
+            }
+            Button { text: "Attach"; clicked => { root.attach(); } }
+            Button {
+                text: root.recording ? "Stop rec" : "Voice";
+                clicked => { root.voice(); }
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+component PlaceholderView inherits VerticalBox {
+    in property <string> label;
+    in property <color> fg;
+    alignment: center;
+    Text { text: root.label; color: root.fg; opacity: 0.6; font-size: 15px; }
+}
+
+// ---------------------------------------------------------------------------
+component SettingsPanel inherits ScrollView {
+    in property <string> theme-mode;
+    in property <string> username;
+    in property <color> surface-2;
+    in property <color> fg;
+    in property <color> primary;
+    in property <color> on-primary;
+    callback set-theme(string);
+    callback logout();
     VerticalBox {
-        alignment: center;
-        spacing: 16px;
-        Text { text: "Vibe is locked"; color: white; font-size: 24px; }
-        LineEdit { placeholder-text: "PIN"; input-type: password; }
-        Button { text: "Unlock"; clicked => { root.unlock(); } }
-        // Emergency tray: Customer Care + up to 2 user contacts (social recovery, plan Section 1)
+        padding: 16px;
+        spacing: 12px;
+        alignment: start;
+        Text { text: "Settings"; color: root.fg; font-size: 20px; font-weight: 800; }
+        Text { text: "Signed in as @" + root.username; color: root.fg; opacity: 0.8; font-size: 13px; }
+        Rectangle { height: 1px; background: root.fg; opacity: 0.15; }
+        Text { text: "Appearance"; color: root.fg; font-size: 14px; font-weight: 700; }
+        Text { text: "Theme (royal blue)"; color: root.fg; opacity: 0.7; font-size: 12px; }
         HorizontalBox {
             spacing: 8px;
-            Button { text: "Customer Care"; /* call_offer to CUSTOMER_CARE_USER_ID via WS */ }
-            Button { text: "Contact 1"; /* emergency_contact_1 */ }
-            Button { text: "Contact 2"; /* emergency_contact_2 */ }
+            Button {
+                text: "Light";
+                clicked => { root.set-theme("light"); }
+            }
+            Button {
+                text: "Dark";
+                clicked => { root.set-theme("dark"); }
+            }
+            Button {
+                text: "System";
+                clicked => { root.set-theme("system"); }
+            }
         }
-    }
-}
-
-// ---------------------------------------------------------------------------
-// ChatList / ChatView (plan Section 7)
-component ChatList inherits VerticalBox {
-    in property <[string]> chats: [];
-    callback open-chat(int);
-    ListView {
-        for c[i] in root.chats: HorizontalBox {
-            padding: 8px;
-            Text { text: c; }
-            // unread badge, last message preview, swipe actions, avatar
-            TouchArea { clicked => { root.open-chat(i); } }
+        Rectangle { height: 1px; background: root.fg; opacity: 0.15; }
+        Text {
+            text: "Wallpaper: default still (live video wallpaper spike lives in vibe-core/src/media/wallpaper.rs)";
+            color: root.fg;
+            opacity: 0.7;
+            font-size: 12px;
+            wrap: word-wrap;
         }
-    }
-}
-
-component ChatView inherits VerticalBox {
-    in property <string> title: "";
-    // MessageList — virtualized, bottom-anchored, MLS decrypt on scroll (vibe-core mls)
-    // Composer — text, media picker, hold-to-record voice note (cpal -> rusty_flac), stickers/GIF
-    // CallBar — voice/video/screen share buttons -> WS call_offer (str0m)
-    Text { text: "ChatView: " + root.title; }
-}
-
-// ---------------------------------------------------------------------------
-// FeedView: TikTok-style vertical pager (plan Section 7, Phase 2)
-component FeedView inherits VerticalBox {
-    // PostCard with VideoTexture player (reuse wallpaper tech), like/comment/share, caption
-    // FeedControls — pause/play, mute, speed, quality; pause when scrolled away
-    Text { text: "FeedView "; }
-}
-
-// ---------------------------------------------------------------------------
-// Stories
-component StoryTray inherits HorizontalBox {
-    // horizontal avatar rings from GET /stories/tray; viewed/unviewed ring color
-    Text { text: "StoryTray "; }
-}
-component StoryViewer inherits Rectangle {
-    // full-screen player, tap left/right edges to navigate, swipe down to dismiss
-    Text { text: "StoryViewer "; }
-}
-
-// ---------------------------------------------------------------------------
-// Live
-component LiveView inherits VerticalBox {
-    // HLS/SFU player + chat overlay (Phase 3)
-    Text { text: "LiveView "; }
-}
-
-// ---------------------------------------------------------------------------
-// Settings (plan Section 7)
-component SettingsView inherits ScrollView {
-    VerticalBox {
-        // AccountCenter — profile, security, 2FA (QR from /auth/2fa/enable), sessions list
-        // AppLock — toggle, PIN change, biometric, emergency contacts, recovery flow
-        // Notifications — granular per-chat + global
-        // Wallpaper — defaults + premium uploads picker, preview, battery warning sheet
-        // Themes — Material 3 color schemes, custom accent, font scale
-        // Premium — tiers, gift cards, Lottie msg anims, custom app icon
-        Text { text: "SettingsView"; }
-        Button { text: "Log out"; /* POST /auth/logout, clear tokens */ }
+        Rectangle { vertical-stretch: 1; }
+        Button { text: "Log out"; clicked => { root.logout(); } }
     }
 }
 
 // ---------------------------------------------------------------------------
-// Main window
-export component MainWindow inherits Window {
-    in-out property <int> current-view: 0; // 0 chats, 1 feed, 2 stories, 3 live, 4 settings
-    in-out property <bool> locked: true;     // from local app-lock state + biometric
+component LoginView inherits Rectangle {
+    in property <string> error;
+    in property <bool> busy;
+    in-out property <bool> register-mode;
     callback login(string, string);
+    callback register(string, string);
+    in-out property <string> user: "";
+    in-out property <string> pass: "";
+    in property <color> bg;
+    in property <color> surface;
+    in property <color> fg;
+    in property <color> primary;
+    in property <color> on-primary;
+    background: root.bg;
+    VerticalBox {
+        alignment: center;
+        spacing: 12px;
+            Rectangle {
+                width: 340px;
+                border-radius: 16px;
+                background: root.surface;
+                VerticalBox {
+                    padding: 24px;
+                    spacing: 12px;
+                Text {
+                    text: "Vibe";
+                    color: root.primary;
+                    font-size: 30px;
+                    font-weight: 800;
+                    horizontal-alignment: center;
+                }
+                Text {
+                    text: root.register-mode ? "Create your account" : "Welcome back";
+                    color: root.fg;
+                    font-size: 13px;
+                    opacity: 0.8;
+                    horizontal-alignment: center;
+                }
+                LineEdit {
+                    placeholder-text: "Username";
+                    text <=> root.user;
+                    enabled: !root.busy;
+                }
+                LineEdit {
+                    placeholder-text: "Password (min 8 chars)";
+                    input-type: password;
+                    text <=> root.pass;
+                    enabled: !root.busy;
+                    accepted => {
+                        if root.register-mode { root.register(root.user, root.pass); }
+                        else { root.login(root.user, root.pass); }
+                    }
+                }
+                if root.error != "": Text {
+                    text: root.error;
+                    color: #ff6b6b;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                    wrap: word-wrap;
+                }
+                Button {
+                    text: root.busy ? "Please wait..." : (root.register-mode ? "Create account" : "Log in");
+                    enabled: !root.busy;
+                    clicked => {
+                        if root.register-mode { root.register(root.user, root.pass); }
+                        else { root.login(root.user, root.pass); }
+                    }
+                }
+                Rectangle {
+                    height: 20px;
+                    Text {
+                        text: root.register-mode ? "Have an account? Log in" : "No account? Create one";
+                        color: root.primary;
+                        font-size: 12px;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                    TouchArea { clicked => { root.register-mode = !root.register-mode; } }
+                }
+            }
+        }
+    }
+}
 
+// ---------------------------------------------------------------------------
+export component MainWindow inherits Window {
     title: "Vibe";
-    width: 420px;
-    height: 800px;
+    min-width: 860px;
+    min-height: 560px;
+    background: root.bg;
 
-    WallpaperLayer {}
+    property <color> primary: #4169e1;
+    property <color> on-primary: #ffffff;
+    property <color> bg: root.theme-mode == "light" ? #ffffff : #000000;
+    property <color> fg: root.theme-mode == "light" ? #000000 : #ffffff;
+    property <color> surface: root.theme-mode == "light" ? #f2f2f7 : #0d0d12;
+    property <color> surface-2: root.theme-mode == "light" ? #e5e5ee : #16161e;
+    property <color> border: root.theme-mode == "light" ? #d0d0da : #26262f;
+
+    in-out property <bool> logged-in: false;
+    in-out property <bool> busy: false;
+    in-out property <string> login-error: "";
+    in-out property <string> status: "";
+    in-out property <string> current-user: "";
+    in-out property <int> current-view: 0;
+    in-out property <[ChatItem]> chats: [];
+    in-out property <string> new-chat-q: "";
+    in-out property <string> open-chat-id: "";
+    in-out property <string> open-chat-title: "";
+    in-out property <[MessageItem]> messages: [];
+    in-out property <string> draft: "";
+    in-out property <bool> recording: false;
+    in-out property <string> theme-mode: "dark";
+    in-out property <bool> register-mode: false;
+
+    callback login(string, string);
+    callback register(string, string);
+    callback logout();
+    callback nav(int);
+    callback open-chat(string);
+    callback new-chat(string);
+    callback refresh-chats();
+    callback send-message(string, string);
+    callback attach-image(string);
+    callback toggle-voice(string);
+    callback set-theme(string);
 
     VerticalBox {
-        HorizontalBox {
-            spacing: 4px;
-            Button { text: "Chats"; clicked => { root.current-view = 0; } }
-            Button { text: "Feed"; clicked => { root.current-view = 1; } }
-            Button { text: "Stories"; clicked => { root.current-view = 2; } }
-            Button { text: "Live"; clicked => { root.current-view = 3; } }
-            Button { text: "Settings"; clicked => { root.current-view = 4; } }
+        padding: 0px;
+        spacing: 0px;
+        if root.logged-in: HorizontalBox {
+            vertical-stretch: 1;
+            padding: 0px;
+            spacing: 0px;
+            Sidebar {
+                current-view: root.current-view;
+                username: root.current-user;
+                bg: root.bg;
+                fg: root.fg;
+                primary: root.primary;
+                on-primary: root.on-primary;
+                nav(v) => { root.nav(v); }
+            }
+            Rectangle { width: 1px; vertical-stretch: 1; background: root.border; }
+            VerticalBox {
+                horizontal-stretch: 1;
+                padding: 0px;
+                spacing: 0px;
+                if root.current-view == 0: VerticalBox {
+                    vertical-stretch: 1;
+                    padding: 0px;
+                    spacing: 0px;
+                    if root.open-chat-id == "": ChatListPanel {
+                        vertical-stretch: 1;
+                        chats: root.chats;
+                        new-chat-q <=> root.new-chat-q;
+                        bg: root.bg;
+                        fg: root.fg;
+                        surface-2: root.surface-2;
+                        primary: root.primary;
+                        on-primary: root.on-primary;
+                        open-chat(id) => { root.open-chat(id); }
+                        new-chat(q) => { root.new-chat(q); }
+                    }
+                    if root.open-chat-id != "": ChatPanel {
+                        vertical-stretch: 1;
+                        title: root.open-chat-title;
+                        messages: root.messages;
+                        draft <=> root.draft;
+                        recording: root.recording;
+                        bg: root.bg;
+                        surface: root.surface;
+                        surface-2: root.surface-2;
+                        fg: root.fg;
+                        primary: root.primary;
+                        on-primary: root.on-primary;
+                        back() => { root.open-chat(""); }
+                        send(t) => { root.send-message(root.open-chat-id, t); }
+                        attach() => { root.attach-image(root.open-chat-id); }
+                        voice() => { root.toggle-voice(root.open-chat-id); }
+                    }
+                }
+                if root.current-view == 1: PlaceholderView {
+                    vertical-stretch: 1;
+                    label: "Feed — Phase 2 (posts, video)";
+                    fg: root.fg;
+                }
+                if root.current-view == 2: PlaceholderView {
+                    vertical-stretch: 1;
+                    label: "Stories — Phase 2";
+                    fg: root.fg;
+                }
+                if root.current-view == 3: PlaceholderView {
+                    vertical-stretch: 1;
+                    label: "Live — Phase 3";
+                    fg: root.fg;
+                }
+                if root.current-view == 4: SettingsPanel {
+                    vertical-stretch: 1;
+                    theme-mode: root.theme-mode;
+                    username: root.current-user;
+                    surface-2: root.surface-2;
+                    fg: root.fg;
+                    primary: root.primary;
+                    on-primary: root.on-primary;
+                    set-theme(m) => { root.set-theme(m); }
+                    logout() => { root.logout(); }
+                }
+            }
         }
-        if root.current-view == 0: ChatList {}
-        if root.current-view == 1: FeedView {}
-        if root.current-view == 2: StoryTray {}
-        if root.current-view == 3: LiveView {}
-        if root.current-view == 4: SettingsView {}
+        if !root.logged-in: LoginView {
+            vertical-stretch: 1;
+            error: root.login-error;
+            busy: root.busy;
+            register-mode <=> root.register-mode;
+            bg: root.bg;
+            surface: root.surface;
+            fg: root.fg;
+            primary: root.primary;
+            on-primary: root.on-primary;
+            login(u, p) => { root.login(u, p); }
+            register(u, p) => { root.register(u, p); }
+        }
+        Rectangle {
+            height: 24px;
+            background: root.surface;
+            Text {
+                text: root.status;
+                color: root.fg;
+                opacity: 0.75;
+                font-size: 11px;
+                x: 10px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
     }
-
-    AppLockOverlay { locked: root.locked; unlock => { root.locked = false; } }
 }
+
+
+
+
+
+
+
+
+
+
